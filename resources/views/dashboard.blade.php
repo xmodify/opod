@@ -112,6 +112,9 @@
 @endpush
 
 @section('content')
+@php
+  $yearName = $budget_year_select->firstWhere('LEAVE_YEAR_ID', $budget_year)->LEAVE_YEAR_NAME ?? $budget_year;
+@endphp
 
   <!-- HERO -->
   <header class="py-4">
@@ -167,13 +170,60 @@
     $paletteList = array_values($hospColors);
   @endphp
 
+  {{-- แบ่งหน้าเป็นสองโซน: ข้อมูล ณ ปัจจุบัน และรายงานย้อนหลัง --}}
+  <style>
+    .zone { margin: 0 .5rem 1.75rem; border-radius: 22px; padding-bottom: .75rem; border: 1px solid transparent; }
+    .zone-now { background: rgba(209, 250, 229, .45); border-color: rgba(16, 185, 129, .25); }
+    .zone-history { background: rgba(219, 234, 254, .5); border-color: rgba(59, 130, 246, .25); scroll-margin-top: 90px; }
+    .zone-head { border-radius: 21px 21px 0 0; padding: .7rem 1rem; margin-bottom: 1rem; }
+    .zone-now .zone-head { background: #d1fae5; color: #065f46; }
+    .zone-history .zone-head { background: #dbeafe; color: #1e40af; }
+
+    /* แถบตัวกรองของรายงานย้อนหลัง */
+    .zone-filter { display: flex; flex-wrap: wrap; align-items: center; background: #fff; border-radius: 999px; padding: .25rem; box-shadow: 0 4px 14px rgba(30, 64, 175, .12); }
+    .zone-filter label { display: flex; align-items: center; gap: .4rem; margin: 0; padding-left: .85rem; color: #3b82f6; }
+    .zone-filter label + label { border-left: 1px solid #dbeafe; margin-left: .25rem; }
+    .zone-filter .form-select { border: 0; background-color: transparent; font-weight: 600; color: #1e293b; width: auto; padding-left: .25rem; cursor: pointer; }
+    .zone-filter .form-select:focus { box-shadow: 0 0 0 2px #93c5fd; border-radius: 999px; }
+    .zone-filter .btn { border-radius: 999px; padding: .4rem 1.1rem; margin-left: .35rem; font-weight: 600; }
+
+    .bed-row { display: grid; grid-template-columns: minmax(0, 1fr) 3rem 3rem 3rem 4.2rem; column-gap: .25rem; align-items: center; }
+    .bed-row > div:not(:first-child) { white-space: nowrap; }
+
+    /* มือถือ */
+    @media (max-width: 575.98px) {
+      .zone { margin-left: 0; margin-right: 0; }
+      .zone-filter { width: 100%; border-radius: 16px; padding: .4rem; }
+      .zone-filter label { flex: 1 1 100%; padding: .15rem .5rem; }
+      .zone-filter label + label { border-left: 0; border-top: 1px solid #dbeafe; margin-left: 0; }
+      .zone-filter .form-select { flex: 1; }
+      .zone-filter .btn { flex: 1 1 100%; margin: .35rem 0 0; }
+      #AdmiitDetailModal .modal-body { padding: .6rem; }
+      #AdmiitDetailModal .bed-table th, #AdmiitDetailModal .bed-table td { padding: .4rem .3rem !important; font-size: .85rem; }
+      #AdmiitDetailModal .bed-table th:last-child { width: auto !important; text-align: right; }
+      #AdmiitDetailModal .bed-table td small, #AdmiitDetailModal .bed-bar { display: none; }
+      #AdmiitDetailModal .bed-table td .d-flex { justify-content: flex-end; }
+      #AdmiitDetailModal .bed-table td .d-flex span { min-width: 0 !important; }
+      #AdmiitDetailModal .bed-table td:first-child { font-size: .8rem; }
+      #AdmiitDetailModal .bed-stat .num { font-size: 1.35rem; }
+    }
+  </style>
+  <div class="zone zone-now">
+    <div class="zone-head d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <h5 class="fw-bold mb-0"><i class="fa-solid fa-signal me-2"></i>สถานการณ์ปัจจุบัน</h5>
+      <span class="small fw-semibold">
+        {{ ($latestBed = $ipd_bed_dep->max('updated_at'))
+            ? 'ข้อมูลเตียงล่าสุด ' . \Carbon\Carbon::parse($latestBed)->locale('th')->isoFormat('D MMM YYYY เวลา H:mm') . ' น.'
+            : 'ยังไม่มีข้อมูลเตียง' }}
+      </span>
+    </div>
   <!-- ข้อมูลเตียง ---------------------------------------------------------------------------------------- -->
   <section id="bed" class="pb-2">
     <div class="container-fluid">
       <div class="row g-3">
 
         <!-- กำลังรักษาอยู่ (แดงพาสเทล) --------------------------------------------------------------------------------------------->
-        <div class="col-12 col-sm-6 col-xl-3">
+        <div class="col-12 col-md-6 col-xl-3">
           <a href="#" data-bs-toggle="modal" data-bs-target="#AdmiitDetailModal"
             class="text-decoration-none text-dark">
 
@@ -224,135 +274,122 @@
           </a>
         </div>
 
-        {{-- Modal แสดงรายละเอียด รพ. (โทนน้ำเงินพาสเทลเข้ม / กรอบเล็ก) --}}
+        {{-- Modal ข้อมูลเตียง: สรุปจังหวัด + ราย รพ. คลิกแถวเพื่อดูรายแผนก --}}
+        <style>
+          #AdmiitDetailModal .modal-content { border: 0; border-radius: 20px; overflow: hidden; background: #f8fafc; }
+          #AdmiitDetailModal .bed-stat { background: #fff; border-radius: 14px; padding: .75rem; text-align: center; box-shadow: 0 2px 10px rgba(15, 23, 42, .06); }
+          #AdmiitDetailModal .bed-stat .num { font-size: 1.7rem; font-weight: 700; line-height: 1.2; }
+          #AdmiitDetailModal .bed-table { border-collapse: separate; border-spacing: 0 .35rem; margin: 0; }
+          #AdmiitDetailModal .bed-table th { font-size: .85rem; color: #64748b; font-weight: 600; border: 0; background: transparent; white-space: nowrap; }
+          #AdmiitDetailModal .bed-table tbody td, #AdmiitDetailModal .bed-table tfoot td { background: #fff; border: 0; padding: .55rem .75rem; }
+          #AdmiitDetailModal .bed-table tfoot td { background: #e0ecff; font-weight: 700; }
+          #AdmiitDetailModal .bed-table tr > td:first-child { border-radius: 12px 0 0 12px; }
+          #AdmiitDetailModal .bed-table tr > td:last-child { border-radius: 0 12px 12px 0; }
+          #AdmiitDetailModal tr.hosp-detail-link { cursor: pointer; }
+          #AdmiitDetailModal tr.hosp-detail-link:hover td { background: #eff6ff; }
+          #AdmiitDetailModal .bed-bar { height: 7px; border-radius: 99px; background: #e2e8f0; overflow: hidden; }
+          #AdmiitDetailModal .bed-bar > span { display: block; height: 100%; border-radius: 99px; }
+        </style>
+        @php
+          // สีตามอัตราใช้เตียง: ต่ำกว่า 60 เขียว, 60-79 ส้ม, 80 ขึ้นไปแดง (ตรงกับใน JavaScript ด้านล่าง)
+          $bedColor = fn($rate) => $rate >= 80 ? '#e11d48' : ($rate >= 60 ? '#d97706' : '#059669');
+          $sum_bed_qty = $ipd_bed_dep->sum('bed_qty');
+          $sum_bed_use = $ipd_bed_dep->sum('bed_use');
+          $total_occupancy = $sum_bed_qty > 0 ? ($sum_bed_use / $sum_bed_qty) * 100 : 0;
+        @endphp
         <div class="modal fade" id="AdmiitDetailModal" tabindex="-1" aria-labelledby="hospitalDetailLabel" aria-hidden="true">
-          <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow-lg rounded-3" style="background-color:#f5f8fc;">
-              
-              <!-- Header -->
-              <div class="modal-header text-white rounded-top-3" 
-                  style="background: linear-gradient(135deg, #2f6fb6, #4b8edc);">
+          <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content shadow-lg">
+              <div class="modal-header text-white border-0" style="background: linear-gradient(135deg, #2f6fb6, #4b8edc);">
                 <h5 class="modal-title fw-bold" id="hospitalDetailLabel">
-                  <i class="fa-solid fa-bed-pulse fs-5"></i> ข้อมูลเตียง
+                  <i class="fa-solid fa-bed-pulse me-2"></i>ข้อมูลเตียงขณะนี้
                 </h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
               </div>
 
-              <!-- Body -->
-              <div class="modal-body py-3">
-
+              <div class="modal-body">
                 {{-- หน้ารวมโรงพยาบาล --}}
                 <div id="hospital-list">
-                  <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0" 
-                        style="background-color: #ffffff; border-radius: 0.75rem;">
-                    <thead style="background-color:#d9e8fb;">
-                      <tr class="text-center text-primary fw-semibold">
-                        <th>รหัส</th>
-                        <th>ชื่อโรงพยาบาล</th>
-                        <th>จำนวนเตียง</th>
-                        <th>Admit</th>
-                        <th>เตียงว่าง</th>
-                        <th>อัตราใช้เตียง (%)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @foreach($ipd_bed_dep as $h)
-                        @php
-                          $bed_occupancy = $h->bed_qty > 0 ? ($h->bed_use / $h->bed_qty) * 100 : 0;
-                          if ($bed_occupancy < 60) {
-                            $rate_class = 'text-primary fw-semibold';
-                          } elseif ($bed_occupancy < 80) {
-                            $rate_class = 'text-warning fw-semibold';
-                          } else {
-                            $rate_class = 'text-danger fw-semibold';
-                          }
-                        @endphp
-
+                  <div class="row g-2 mb-2">
+                    @foreach ([['จำนวนเตียง', number_format($sum_bed_qty), '#2563eb'], ['Admit', number_format($sum_bed_use), '#e11d48'], ['เตียงว่าง', number_format($sum_bed_qty - $sum_bed_use), '#059669'], ['อัตราใช้เตียง', number_format($total_occupancy, 2) . '%', $bedColor($total_occupancy)]] as [$label, $value, $color])
+                      <div class="col-6 col-md-3">
+                        <div class="bed-stat">
+                          <div class="small text-secondary">{{ $label }}</div>
+                          <div class="num" style="color: {{ $color }};">{{ $value }}</div>
+                        </div>
+                      </div>
+                    @endforeach
+                  </div>
+                  <div class="table-responsive">
+                    <table class="table align-middle bed-table">
+                      <thead>
                         <tr>
-                          <td align="right" class="text-secondary">{{ $h->hospcode }}</td>
-                          <td>
-                           <a href="#" 
-                              class="fw-semibold text-dark text-decoration-none hosp-detail-link" 
-                              data-hospcode="{{ $h->hospcode }}"
-                              data-hospname="{{ $h->hospname }}">
-                              {{ $h->hospname }}
-                            </a><br>
-                            <small class="text-muted">
-                              {{ \Carbon\Carbon::parse($h->updated_at)->locale('th')->isoFormat('D MMM YYYY H:mm') }} น.
-                            </small>
-                          </td>
-                          <td align="right" class="text-primary">{{ number_format($h->bed_qty) }}</td>
-                          <td align="right" class="text-danger">{{ number_format($h->bed_use) }}</td>
-                          <td align="right" class="fw-bold text-success">
-                            {{ number_format($h->bed_qty - $h->bed_use) }}
-                          </td>
-                          <td align="right" class="{{ $rate_class }}">
-                            {{ number_format($bed_occupancy, 2) }}%
-                          </td>
+                          <th>โรงพยาบาล</th>
+                          <th class="text-end">เตียง</th>
+                          <th class="text-end">Admit</th>
+                          <th class="text-end">ว่าง</th>
+                          <th style="width: 32%;">อัตราใช้เตียง</th>
                         </tr>
-                      @endforeach
-
-                      {{-- รวม --}}
-                      @php
-                        $sum_bed_qty = $ipd_bed_dep->sum('bed_qty');
-                        $sum_bed_use = $ipd_bed_dep->sum('bed_use');
-                        $total_occupancy = $sum_bed_qty > 0 ? ($sum_bed_use / $sum_bed_qty) * 100 : 0;
-                      @endphp
-                      <tr style="background-color:#eef4fb;" class="fw-bold text-end">
-                        <td colspan="2" class="text-center text-dark">รวมทั้งหมด</td>
-                        <td class="text-primary">{{ number_format($sum_bed_qty) }}</td>
-                        <td class="text-danger">{{ number_format($sum_bed_use) }}</td>
-                        <td class="text-success">{{ number_format($sum_bed_qty - $sum_bed_use) }}</td>
-                        <td class="text-dark">{{ number_format($total_occupancy, 2) }}%</td>
-                      </tr>
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        @foreach($ipd_bed_dep as $h)
+                          @php $rate = $h->bed_qty > 0 ? ($h->bed_use / $h->bed_qty) * 100 : 0; @endphp
+                          <tr class="hosp-detail-link" tabindex="0" data-hospcode="{{ $h->hospcode }}" data-hospname="{{ $h->hospname }}">
+                            <td>
+                              <div class="fw-semibold text-dark">{{ $h->hospname }}</div>
+                              <small class="text-muted">{{ $h->hospcode }} · {{ \Carbon\Carbon::parse($h->updated_at)->locale('th')->isoFormat('D MMM YYYY H:mm') }} น.</small>
+                            </td>
+                            <td class="text-end">{{ number_format($h->bed_qty) }}</td>
+                            <td class="text-end text-danger fw-semibold">{{ number_format($h->bed_use) }}</td>
+                            <td class="text-end text-success fw-semibold">{{ number_format($h->bed_qty - $h->bed_use) }}</td>
+                            <td>
+                              <div class="d-flex align-items-center gap-2">
+                                <div class="bed-bar flex-grow-1"><span style="width: {{ min($rate, 100) }}%; background: {{ $bedColor($rate) }};"></span></div>
+                                <span class="fw-bold text-end" style="min-width: 4.6rem; color: {{ $bedColor($rate) }};">{{ number_format($rate, 2) }}%</span>
+                              </div>
+                            </td>
+                          </tr>
+                        @endforeach
+                      </tbody>
+                    </table>
+                  </div>
+                  <div class="small text-secondary mt-1">คลิกที่ รพ. เพื่อดูรายแผนก · สีเขียวต่ำกว่า 60% ส้ม 60–79% แดงตั้งแต่ 80%</div>
                 </div>
 
                 {{-- หน้ารายละเอียดเตียง (ซ่อนเริ่มต้น) --}}
                 <div id="bed-detail" style="display: none;">
-                  <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h6 id="modal-hospname" class="fw-bold text-success mb-0"></h6>
-                    <button id="btn-back" class="btn btn-outline-primary btn-sm rounded-pill">
+                  <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6 id="modal-hospname" class="fw-bold text-primary mb-0"></h6>
+                    <button type="button" id="btn-back" class="btn btn-outline-primary btn-sm rounded-pill">
                       <i class="bi bi-arrow-left"></i> กลับ
                     </button>
                   </div>
-                  <table class="table table-sm table-bordered align-middle" id="bedDetailTable">
-                    <thead class="table-primary text-center">
-                      <tr>
-                        <th>รหัสเตียง</th>
-                        <th>ชื่อแผนก</th>
-                        <th>จำนวนเตียง</th>
-                        <th>Admit</th>
-                        <th>เตียงว่าง</th>
-                        <th>อัตราใช้เตียง (%)</th>
-                      </tr>
-                    </thead>
-
-                    <tbody class="text-center">
-                      <tr><td colspan="6" class="text-muted">เลือกโรงพยาบาลเพื่อดูรายละเอียด...</td></tr>
-                    </tbody>
-
-                    <tfoot class="table-light text-end fw-bold">
-                      <tr>
-                        <td colspan="2" class="text-center">รวม</td>
-                        <td id="sum-bed"></td>
-                        <td id="sum-use"></td>
-                        <td id="sum-empty"></td>
-                        <td id="sum-rate" class="text-primary"></td>
-                      </tr>
-                    </tfoot>
-                  </table>
+                  <div class="table-responsive">
+                    <table class="table align-middle bed-table" id="bedDetailTable">
+                      <thead>
+                        <tr>
+                          <th>แผนก</th>
+                          <th class="text-end">เตียง</th>
+                          <th class="text-end">Admit</th>
+                          <th class="text-end">ว่าง</th>
+                          <th style="width: 32%;">อัตราใช้เตียง</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr><td colspan="5" class="text-muted">เลือกโรงพยาบาลเพื่อดูรายละเอียด...</td></tr>
+                      </tbody>
+                      <tfoot>
+                        <tr>
+                          <td>รวม</td>
+                          <td class="text-end" id="sum-bed"></td>
+                          <td class="text-end text-danger" id="sum-use"></td>
+                          <td class="text-end text-success" id="sum-empty"></td>
+                          <td class="text-end text-primary" id="sum-rate"></td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
                 </div>
-
-              </div>
-              <!-- Footer -->
-              <div class="modal-footer" style="background-color:#eef4fb;">
-                <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm" 
-                        style="background-color:#3e7cc1; border-color:#3e7cc1;" 
-                        data-bs-dismiss="modal">
-                  ปิด
-                </button>
               </div>
             </div>
           </div>
@@ -363,7 +400,7 @@
         @php
           $c = $hospColors[$hospcode] ?? $paletteList[$loop->index % count($paletteList)];
         @endphp
-        <div class="col-12 col-sm-6 col-xl-3">
+        <div class="col-12 col-md-6 col-xl-3">
             <div class="card card-hover glass p-3 h-100" style="background: #ffffff !important; border: 1px solid var(--glass-bd) !important; border-left: 6px solid {{ $c['border'] }} !important; box-shadow: 0 4px 15px rgba(0,0,0,0.05) !important;">
 
                 <!-- หัวข้อ Card -->
@@ -387,12 +424,12 @@
                     </div>
                 </div>
                 <!-- Header -->
-                <div class="row mb-1">
-                    <div class="col-4 small text-secondary">แผนก</div>
-                    <div class="col-2 small text-secondary text-center">จำนวนเตียง</div>
-                    <div class="col-2 small text-secondary text-center">Admit</div>
-                    <div class="col-2 small text-secondary text-center">เตียงว่าง</div>
-                    <div class="col-2 small text-secondary text-center">อัตราใช้เตียง</div>
+                <div class="bed-row mb-1">
+                    <div class="small text-secondary">แผนก</div>
+                    <div class="small text-secondary text-center">เตียง</div>
+                    <div class="small text-secondary text-center">Admit</div>
+                    <div class="small text-secondary text-center">ว่าง</div>
+                    <div class="small text-secondary text-center">ใช้ (%)</div>
                 </div>
                 <hr class="my-2" style="border-top: 1px solid rgba(0,0,0,0.15); opacity: 1; margin: 6px 0;">
                 <!-- รายการเตียงแต่ละแผนก -->
@@ -400,21 +437,21 @@
                     @php 
                         $empty = $b->bed_qty - $b->bed_use;
                     @endphp
-                    <div class="row mb-1 small align-items-center">
-                        <div class="col-4 fw-bold">
+                    <div class="bed-row mb-1 small">
+                        <div class="fw-bold">
                             {{ $b->bed_name }}
                         </div>
-                        <div class="col-2 text-center fw-bold">
+                        <div class="text-center fw-bold">
                             {{ $b->bed_qty }}
                         </div>
-                        <div class="col-2 text-center fw-bold text-danger">
+                        <div class="text-center fw-bold text-danger">
                             {{ $b->bed_use }}
                         </div>
-                        <div class="col-2 text-center fw-bold text-success">
+                        <div class="text-center fw-bold text-success">
                             {{ $empty }}
                         </div>
                         <!-- อัตราครองเตียงพร้อมสี (เขียว / ส้ม / แดง) -->
-                        <div class="col-2 text-center fw-bold"
+                        <div class="text-center fw-bold"
                             @if($b->bed_rate >= 80)
                                 style="color:#f43f5e;"      {{-- แดง (สูง) --}}
                             @elseif($b->bed_rate >= 60)
@@ -434,21 +471,16 @@
     </div>
   </section>
 
-  <hr>
+  </div>{{-- จบโซนปัจจุบัน --}}
 
-  {{-- เลือกปีงบประมาณ ----------------------------------------------------------------------------------------------------------}}
-  <section id="summary" class="pb-2">
-      <div class="container-fluid">
-        <form method="POST" action="{{ route('web.index') }}" enctype="multipart/form-data">
-        @csrf
-          <div class="row g-4 align-items-center">
-            <div class="col-lg-9">          
-              <h6 class="text-success mb-2"><strong></strong></h6>          
-            </div>
-            {{-- ขวาสุด: select + ปุ่ม ติดกันและชิดขวา --}}
-            <div class="col-lg-3 d-flex justify-content-lg-end">
-              <div class="d-flex align-items-center gap-2">
-                <select class="form-select" name="budget_year">
+  <div class="zone zone-history" id="summary">
+    {{-- เลือกปีงบประมาณ ----------------------------------------------------------------------------------------------------------}}
+    <form method="POST" action="{{ route('web.index') }}#summary" class="zone-head d-flex flex-wrap justify-content-between align-items-center gap-2">
+      @csrf
+      <h5 class="fw-bold mb-0"><i class="fa-solid fa-chart-column me-2"></i>รายงานย้อนหลัง</h5>
+      <div class="zone-filter">
+                <label><i class="fa-solid fa-calendar-days" aria-hidden="true"></i>
+                <select class="form-select" name="budget_year" aria-label="ปีงบประมาณ">
                   @foreach ($budget_year_select as $row)
                     <option value="{{ $row->LEAVE_YEAR_ID }}"
                       {{ (int)$budget_year === (int)$row->LEAVE_YEAR_ID ? 'selected' : '' }}>
@@ -456,13 +488,20 @@
                     </option>
                   @endforeach
                 </select>
-                <button type="submit" class="btn btn-primary">{{ __('ค้นหา') }}</button>
-              </div>
-            </div>
-          </div>
-        </form>
+                </label>
+                <label><i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                <select class="form-select" name="month" aria-label="เดือนของตารางเทียบ">
+                  <option value="">ทั้งปี</option>
+                  @foreach ([10 => 'ตุลาคม', 11 => 'พฤศจิกายน', 12 => 'ธันวาคม', 1 => 'มกราคม', 2 => 'กุมภาพันธ์', 3 => 'มีนาคม', 4 => 'เมษายน', 5 => 'พฤษภาคม', 6 => 'มิถุนายน', 7 => 'กรกฎาคม', 8 => 'สิงหาคม', 9 => 'กันยายน'] as $num => $name)
+                    <option value="{{ $num }}" @selected($month === $num)>{{ $name }}</option>
+                  @endforeach
+                </select>
+                </label>
+                <button type="submit" class="btn btn-primary"><i class="fa-solid fa-magnifying-glass me-1"></i>{{ __('ค้นหา') }}</button>
       </div>
-  </section>
+    </form>
+
+  @include('dashboard_ipd_compare')
 
   {{-- ข้อมูลบริการ----------------------------------------------------------------------------------------------------------}}
   <section id="hospital" class="pb-2">
@@ -495,7 +534,7 @@
           <!-- IPD -->
           <div class="glass p-3" style="background: rgba(255,255,255,0.85) !important;">
             <div class="d-flex justify-content-between align-items-center mb-2">
-              <h6 class="fw-bold"><i class="fa-solid fa-hospital-user text-primary me-2"></i>[{{ $hospcode }}] ข้อมูลบริการผู้ป่วยใน IPD {{ $data['hospname'] }} ปีงบประมาณ {{$budget_year}}</h6>
+              <h6 class="fw-bold"><i class="fa-solid fa-hospital-user text-primary me-2"></i>[{{ $hospcode }}] ข้อมูลบริการผู้ป่วยใน IPD {{ $data['hospname'] }} {{ $yearName }}</h6>
               <div class="d-flex align-items-center gap-2">
                 <span class="text-secondary small">Update {{ $data['update_at'] ?? '-' }}</span>
               </div>
@@ -629,6 +668,7 @@
       </div>
     </div>
   </section>
+  </div>{{-- จบโซนรายงานย้อนหลัง --}}
 
 @endsection
 
@@ -659,7 +699,7 @@
         const hospname = link.dataset.hospname;
 
         hospNameEl.innerText = hospname;
-        tbody.innerHTML = `<tr><td colspan="6" class="text-muted">กำลังโหลดข้อมูล...</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5" class="text-muted">กำลังโหลดข้อมูล...</td></tr>`;
 
         fetch(`{{ url('web/bed_dep') }}/${hospcode}`)
           .then(res => {
@@ -672,22 +712,25 @@
             if (data.beds && data.beds.length > 0) {
               data.beds.forEach(b => {
                 const empty = b.bed_qty - b.bed_use;
-                let rateColor = 'text-success';
-                if (b.bed_rate >= 80) rateColor = 'text-danger fw-bold';
-                else if (b.bed_rate >= 60) rateColor = 'text-warning fw-bold';
+                      const rate = Number(b.bed_rate) || 0;
+                      const color = rate >= 80 ? '#e11d48' : (rate >= 60 ? '#d97706' : '#059669');
 
-                tbody.innerHTML += `
-                  <tr>
-                    <td class="text-center">${b.bed_code}</td>
-                    <td class="text-start">${b.bed_name ?? '-'}</td>
-                    <td class="text-end">${b.bed_qty}</td>
-                    <td class="text-end text-danger">${b.bed_use}</td>
-                    <td class="text-end text-success">${empty}</td>
-                    <td class="text-end ${rateColor}">${b.bed_rate}%</td>
-                  </tr>`;
+                      tbody.innerHTML += `
+                        <tr>
+                          <td><div class="fw-semibold">${b.bed_name ?? '-'}</div><small class="text-muted">${b.bed_code}</small></td>
+                          <td class="text-end">${b.bed_qty}</td>
+                          <td class="text-end text-danger fw-semibold">${b.bed_use}</td>
+                          <td class="text-end text-success fw-semibold">${empty}</td>
+                          <td>
+                            <div class="d-flex align-items-center gap-2">
+                              <div class="bed-bar flex-grow-1"><span style="width: ${Math.min(rate, 100)}%; background: ${color};"></span></div>
+                              <span class="fw-bold text-end" style="min-width: 4.6rem; color: ${color};">${rate.toFixed(2)}%</span>
+                            </div>
+                          </td>
+                        </tr>`;
               });
             } else {
-              tbody.innerHTML = `<tr><td colspan="6" class="text-muted">ไม่พบข้อมูลเตียง</td></tr>`;
+              tbody.innerHTML = `<tr><td colspan="5" class="text-muted">ไม่พบข้อมูลเตียง</td></tr>`;
             }
 
             sumBed.innerText = (data.summary?.total || 0).toLocaleString();
@@ -700,9 +743,18 @@
           })
           .catch(err => {
             console.error("❌ Fetch error:", err);
-            tbody.innerHTML = `<tr><td colspan="6" class="text-danger">โหลดข้อมูลไม่สำเร็จ</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="5" class="text-danger">โหลดข้อมูลไม่สำเร็จ</td></tr>`;
           });
       });
+
+      // เลือกแถวด้วยคีย์บอร์ด และเปิดใหม่ทุกครั้งให้เริ่มที่หน้ารวม
+      hospitalList.addEventListener('keydown', e => {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('hosp-detail-link')) {
+          e.preventDefault();
+          e.target.click();
+        }
+      });
+      document.getElementById('AdmiitDetailModal').addEventListener('hidden.bs.modal', () => btnBack.click());
 
       // ปุ่มกลับ
       if (btnBack) {
@@ -800,7 +852,7 @@
               extend: 'excelHtml5',
               text: '<i class="bi bi-file-earmark-excel"></i> Excel',
               className: 'btn btn-success btn-sm rounded-pill px-3',
-              title: 'ข้อมูลบริการผู้ป่วยใน IPD ' + h.hospname
+              title: 'ข้อมูลบริการผู้ป่วยใน IPD ' + h.hospname + ' ' + @json($yearName)
             }]
           });
           dt.buttons().container().appendTo('#btn-' + code + '-ipd');

@@ -360,6 +360,7 @@
   </style>
 
   @stack('styles')
+  @include('layouts.partials.desktop_font')
 </head>
 
 <body>

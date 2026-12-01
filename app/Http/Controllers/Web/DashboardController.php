@@ -132,6 +132,8 @@ class DashboardController extends Controller
                     END AS month,
                     SUM(i.an_total) AS an_total,
                     SUM(i.admdate) AS admdate,
+                    MAX(h.bed_report) AS bed_report,
+                    MONTH(MAX(i.dchdate)) AS month_no,
                     ROUND((SUM(i.admdate) * 100) / 
                         (COALESCE(NULLIF(h.bed_report, 0), 1) *
                             CASE 
@@ -178,7 +180,19 @@ class DashboardController extends Controller
         // END -------------------------------------------------------------------------------------------
         // END -------------------------------------------------------------------------------------------
 
+        // ตารางเทียบเลือกดูเฉพาะเดือนได้ (ว่าง = ทั้งปีงบ)
+        $month = (int) $request->input('month');
+        $month = $month >= 1 && $month <= 12 ? $month : null;
+        $compare_days = $diff_days;
+        if ($month) {
+            // เดือน ต.ค.-ธ.ค. อยู่ปีปฏิทินแรกของปีงบ เดือนปัจจุบันนับถึงวันนี้ตามสูตรรายเดือนเดิม
+            $first = Carbon::create(Carbon::parse($start_date)->year + ($month >= 10 ? 0 : 1), $month, 1);
+            $compare_days = $first->isSameMonth(Carbon::today()) ? Carbon::today()->day : $first->daysInMonth;
+        }
+
         return view('dashboard', compact(
+            'month',
+            'compare_days',
             'budget_year_select',
             'budget_year',
             'diff_days',
