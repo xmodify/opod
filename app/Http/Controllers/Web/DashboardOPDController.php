@@ -150,6 +150,7 @@ class DashboardOPDController extends Controller
                     WHEN MONTH(vstdate)=8  THEN CONCAT('ส.ค. ', RIGHT(YEAR(vstdate)+543, 2))
                     WHEN MONTH(vstdate)=9  THEN CONCAT('ก.ย. ', RIGHT(YEAR(vstdate)+543, 2))
                 END) AS month, 
+                MONTH(MAX(vstdate))             AS month_no,
                 SUM(hn_total)                   AS hn_total,
                 SUM(visit_total)                AS visit_total,
                 SUM(visit_total_op)             AS visit_total_op,
@@ -226,6 +227,11 @@ class DashboardOPDController extends Controller
             ];
         }
 
+        // ตารางเทียบเลือกดูเฉพาะเดือนได้ (ว่าง = ทั้งปีงบ)
+        $month = (int) $request->input('month');
+        $month = $month >= 1 && $month <= 12 ? $month : null;
+        $latestOpd = DB::table('opd')->max('updated_at');
+
         // ✅ ส่งไปหน้า view
         return view('dashboard_opd', array_merge(
             $card,
@@ -234,7 +240,9 @@ class DashboardOPDController extends Controller
                 'budget_year',
                 'diff_days',
                 'hospitalData',
-                'hospitalSummary'
+                'hospitalSummary',
+                'month',
+                'latestOpd'
             )
         ));
     }

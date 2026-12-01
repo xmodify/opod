@@ -195,6 +195,15 @@
   <div class="tab-content">
   <div class="tab-pane show active" id="pane-service" role="tabpanel" aria-labelledby="tab-service">
 
+  @include('layouts.partials.dashboard_zones')
+  <div class="zone zone-now">
+    <div class="zone-head d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <h5 class="fw-bold mb-0"><i class="fa-solid fa-signal me-2"></i>สถานการณ์วันนี้</h5>
+      <span class="small fw-semibold">
+        {{ $latestOpd ? 'ข้อมูลล่าสุด ' . \Carbon\Carbon::parse($latestOpd)->locale('th')->isoFormat('D MMM YYYY เวลา H:mm') . ' น.' : 'ยังไม่มีข้อมูล' }}
+      </span>
+    </div>
+
   <!-- SUMMARY ROW 1 (ผู้ป่วยนอกวันนี้ + กราฟแยกสิทธิ) -->
   <section id="summary-opd" class="pb-2">
     <div class="container-fluid">
@@ -248,7 +257,7 @@
               <h6 class="mb-0 text-success fw-bold"><i class="fa-solid fa-chart-bar me-1"></i> ผู้ป่วยนอกตามสิทธิ วันนี้</h6>
               <span class="text-muted small">รวม 6 กลุ่มสิทธิหลัก</span>
             </div>
-            <div style="height: 140px; position: relative;">
+            <div style="height: 200px; position: relative;">
               <canvas id="visitRightsChart"></canvas>
             </div>
           </div>          
@@ -264,7 +273,7 @@
       <div class="row g-3">     
 
         {{-- ทันตกรรม --}}
-        <div class="col-12 col-sm-6 col-xl-2">
+        <div class="col-6 col-lg-4 col-xl-2">
           <a href="#" data-bs-toggle="modal" data-bs-target="#DentDetailModal" class="text-decoration-none text-dark">
             <div class="card card-theme-dent card-hover p-3 h-100">
               <div class="d-flex align-items-center justify-content-between mb-2">
@@ -284,7 +293,7 @@
         </div>
 
         {{-- กายภาพบำบัด --}}
-        <div class="col-12 col-sm-6 col-xl-2">
+        <div class="col-6 col-lg-4 col-xl-2">
           <a href="#" data-bs-toggle="modal" data-bs-target="#PhyDetailModal" class="text-decoration-none text-dark">
             <div class="card card-theme-phy card-hover p-3 h-100">
               <div class="d-flex align-items-center justify-content-between mb-2">
@@ -304,7 +313,7 @@
         </div>
 
         {{-- ฝากครรภ์ ANC --}}
-        <div class="col-12 col-sm-6 col-xl-2">
+        <div class="col-6 col-lg-4 col-xl-2">
           <a href="#" data-bs-toggle="modal" data-bs-target="#AncDetailModal" class="text-decoration-none text-dark">
             <div class="card card-theme-anc card-hover p-3 h-100">
               <div class="d-flex align-items-center justify-content-between mb-2">
@@ -324,7 +333,7 @@
         </div>
 
         {{-- การแพทย์แผนไทย --}}
-        <div class="col-12 col-sm-6 col-xl-2">
+        <div class="col-6 col-lg-4 col-xl-2">
           <a href="#" data-bs-toggle="modal" data-bs-target="#HmDetailModal" class="text-decoration-none text-dark">
             <div class="card card-theme-hm card-hover p-3 h-100">
               <div class="d-flex align-items-center justify-content-between mb-2">
@@ -344,7 +353,7 @@
         </div>
 
         {{-- การแพทย์ทางไกล --}}
-        <div class="col-12 col-sm-6 col-xl-2">
+        <div class="col-6 col-lg-4 col-xl-2">
           <a href="#" data-bs-toggle="modal" data-bs-target="#TeleDetailModal" class="text-decoration-none text-dark">
             <div class="card card-theme-tele card-hover p-3 h-100">
               <div class="d-flex align-items-center justify-content-between mb-2">
@@ -364,7 +373,7 @@
         </div>
 
         {{-- นัดหมายออนไลน์ วันนี้ --}}
-        <div class="col-12 col-sm-6 col-xl-2">
+        <div class="col-6 col-lg-4 col-xl-2">
           <a href="#" data-bs-toggle="modal" data-bs-target="#OappDetailModal" class="text-decoration-none text-dark">
             <div class="card card-theme-oapp card-hover p-3 h-100">
               <div class="d-flex align-items-center justify-content-between mb-2">
@@ -401,34 +410,34 @@
   {{-- MODALS FOR SUMMARY CARDS --}}
   @include('partials.dashboard_opd_modals')
 
-  <hr class="my-4">
+  </div>{{-- จบโซนวันนี้ --}}
 
-  {{-- เลือกปีงบประมาณ --}}
-  <section id="budget-filter" class="pb-2">
-      <div class="container-fluid">
-        <form method="POST" action="{{ url('web/opd') }}" enctype="multipart/form-data">
-        @csrf
-          <div class="row g-4 align-items-center">
-            <div class="col-lg-8">          
-              <h5 class="fw-bold mb-0 text-dark"><i class="fa-solid fa-hospital text-primary me-2"></i>ข้อมูลจำแนกรายโรงพยาบาล</h5>          
-            </div>
-            <div class="col-lg-4 d-flex justify-content-lg-end">
-              <div class="d-flex align-items-center gap-2">
-                <select class="form-select rounded-pill px-3 shadow-sm border-0" name="budget_year" style="min-width: 160px; background-color: #ffffff;">
-                  @foreach ($budget_year_select as $row)
-                    <option value="{{ $row->LEAVE_YEAR_ID }}"
-                      {{ (int)$budget_year === (int)$row->LEAVE_YEAR_ID ? 'selected' : '' }}>
-                      {{ $row->LEAVE_YEAR_NAME }}
-                    </option>
-                  @endforeach
-                </select>
-                <button type="submit" class="btn btn-primary rounded-pill px-4 shadow-sm"><i class="fa-solid fa-magnifying-glass me-1"></i> {{ __('ค้นหา') }}</button>
-              </div>
-            </div>
-          </div>
-        </form>
+  <div class="zone zone-history" id="history">
+    {{-- เลือกปีงบประมาณ / เดือน --}}
+    <form method="POST" action="{{ url('web/opd') }}#history" class="zone-head d-flex flex-wrap justify-content-between align-items-center gap-2">
+      @csrf
+      <h5 class="fw-bold mb-0"><i class="fa-solid fa-chart-column me-2"></i>รายงานย้อนหลัง</h5>
+      <div class="zone-filter">
+        <label><i class="fa-solid fa-calendar-days" aria-hidden="true"></i>
+          <select class="form-select" name="budget_year" aria-label="ปีงบประมาณ">
+            @foreach ($budget_year_select as $row)
+              <option value="{{ $row->LEAVE_YEAR_ID }}" {{ (int)$budget_year === (int)$row->LEAVE_YEAR_ID ? 'selected' : '' }}>{{ $row->LEAVE_YEAR_NAME }}</option>
+            @endforeach
+          </select>
+        </label>
+        <label><i class="fa-regular fa-calendar" aria-hidden="true"></i>
+          <select class="form-select" name="month" aria-label="เดือนของตารางเทียบ">
+            <option value="">ทั้งปี</option>
+            @foreach ([10 => 'ตุลาคม', 11 => 'พฤศจิกายน', 12 => 'ธันวาคม', 1 => 'มกราคม', 2 => 'กุมภาพันธ์', 3 => 'มีนาคม', 4 => 'เมษายน', 5 => 'พฤษภาคม', 6 => 'มิถุนายน', 7 => 'กรกฎาคม', 8 => 'สิงหาคม', 9 => 'กันยายน'] as $num => $name)
+              <option value="{{ $num }}" @selected($month === $num)>{{ $name }}</option>
+            @endforeach
+          </select>
+        </label>
+        <button type="submit" class="btn btn-primary"><i class="fa-solid fa-magnifying-glass me-1"></i>{{ __('ค้นหา') }}</button>
       </div>
-  </section>
+    </form>
+
+  @include('dashboard_opd_compare')
 
   {{-- ข้อมูลบริการรายโรงพยาบาล --}}
   <section id="hospital" class="pb-4">
@@ -896,6 +905,7 @@
     </div>
   </section>
 
+  </div>{{-- จบโซนรายงานย้อนหลัง --}}
   </div>{{-- /#pane-service --}}
 
   <div class="tab-pane" id="pane-waiting" role="tabpanel" aria-labelledby="tab-waiting">
@@ -952,6 +962,8 @@
           options: {
             responsive: true,
             maintainAspectRatio: false,
+            // จอแคบใช้แท่งแนวนอนให้อ่านชื่อสิทธิได้
+            indexAxis: window.innerWidth < 576 ? 'y' : 'x',
             plugins: {
               legend: { display: false },
               tooltip: {
@@ -963,11 +975,11 @@
               }
             },
             scales: {
-              y: { 
+              [window.innerWidth < 576 ? 'x' : 'y']: {
                 beginAtZero: true,
                 grid: { color: 'rgba(0,0,0,0.05)' }
               },
-              x: {
+              [window.innerWidth < 576 ? 'y' : 'x']: {
                 grid: { display: false }
               }
             }
