@@ -25,6 +25,7 @@ Route::get('/bms/aemr', [BmsAutoLoginController::class, 'handleLaunch'])->name('
 Route::match(['get','post'],'web', [DashboardController::class, 'index'])->name('web.index');
 Route::get('web/bed_dep/{hospcode}', [DashboardController::class, 'bed_dep']);
 Route::match(['get','post'],'web/opd', [DashboardOPDController::class, 'index']);
+Route::get('web/opd/waiting-data', [\App\Http\Controllers\Web\DashboardOpdWaitingController::class, 'data'])->name('web.opd.waiting-data');
 Route::match(['get','post'],'web/claim', [DashboardClaimController::class, 'index']);
 Route::match(['get','post'],'web/refer', [DashboardReferController::class, 'index']);
 Route::match(['get','post'],'web/operation', [DashboardOperationController::class, 'index']);
@@ -68,6 +69,7 @@ Route::middleware(['auth:web', 'admin'])->group(function () {
     Route::get('/manage/settings/upgrade-stream', [AdminController::class, 'upgradeStructureStream'])->name('manage.settings.upgrade-stream');
     Route::post('/manage/settings/upgrade-structure', [AdminController::class, 'upgradeStructure'])->name('manage.settings.upgrade-structure');
     Route::post('/manage/settings/git-pull', [AdminController::class, 'gitPull'])->name('manage.git-pull');
+    Route::put('/manage/settings/hospitals/{hospcode}/hosxp-version', [AdminController::class, 'updateHosxpVersion'])->name('manage.settings.hospitals.hosxp-version');
     Route::post('/manage/settings/bed-types', [AdminController::class, 'createBedType'])->name('manage.settings.bed-types.create');
     Route::put('/manage/settings/bed-types/{bed_code}', [AdminController::class, 'updateBedType'])->name('manage.settings.bed-types.update');
     Route::delete('/manage/settings/bed-types/{bed_code}', [AdminController::class, 'deleteBedType'])->name('manage.settings.bed-types.delete');

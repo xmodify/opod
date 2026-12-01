@@ -252,8 +252,9 @@
                                             <table class="table table-hover align-middle mb-0 bg-white border" style="font-size: 0.88rem;">
                                                 <thead class="table-light sticky-top">
                                                     <tr>
-                                                        <th style="width: 65%;">ชื่อโรงพยาบาล</th>
-                                                        <th style="width: 35%;">รหัส (hospcode)</th>
+                                                        <th style="width: 45%;">ชื่อโรงพยาบาล</th>
+                                                        <th style="width: 25%;">รหัส (hospcode)</th>
+                                                        <th style="width: 30%;">รุ่น HOSxP</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody>
@@ -261,11 +262,26 @@
                                                     <tr>
                                                         <td class="fw-bold text-dark">{{ $hosp->name }}</td>
                                                         <td><code class="text-primary">{{ $hosp->hospcode }}</code></td>
+                                                        <td>
+                                                            @php($version = $hosxpVersions[$hosp->hospcode] ?? '')
+                                                            <select class="form-select form-select-sm hosxp-version"
+                                                                    data-url="{{ route('manage.settings.hospitals.hosxp-version', $hosp->hospcode) }}"
+                                                                    data-saved="{{ $version }}"
+                                                                    aria-label="รุ่น HOSxP ของ{{ $hosp->name }}"
+                                                                    @disabled(!$hosxpVersionReady)>
+                                                                <option value="" @selected($version === '')>-- ยังไม่ระบุ --</option>
+                                                                <option value="v3" @selected($version === 'v3')>HOSxP V3</option>
+                                                                <option value="xe4" @selected($version === 'xe4')>HOSxP XE4</option>
+                                                            </select>
+                                                        </td>
                                                     </tr>
                                                     @endforeach
                                                 </tbody>
                                             </table>
                                         </div>
+                                        @unless($hosxpVersionReady)
+                                            <div class="small text-danger mt-2">กรุณากดปุ่ม Upgrade Structure ก่อนจึงจะเลือกรุ่น HOSxP ได้</div>
+                                        @endunless
                                     </div>
                                 </div>
                             </div>
@@ -528,6 +544,46 @@
             columnDefs: [
                 { orderable: false, targets: 3 } // Disable ordering on Action column
             ]
+        });
+
+        // บันทึกรุ่น HOSxP ของแต่ละ รพ. ทันทีเมื่อเปลี่ยนค่า
+        $('.hosxp-version').on('change', function() {
+            const select = $(this);
+            select.prop('disabled', true);
+
+            $.ajax({
+                url: select.data('url'),
+                method: 'POST',
+                data: {
+                    _token: "{{ csrf_token() }}",
+                    _method: 'PUT',
+                    hosxp_version: select.val()
+                },
+                dataType: 'json',
+                success: function(response) {
+                    select.data('saved', select.val());
+                    Swal.fire({
+                        toast: true,
+                        position: 'top-end',
+                        icon: 'success',
+                        title: response.message,
+                        showConfirmButton: false,
+                        timer: 2000
+                    });
+                },
+                error: function(xhr) {
+                    // คืนค่าเดิมเมื่อบันทึกไม่สำเร็จ
+                    select.val(select.data('saved'));
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'บันทึกไม่สำเร็จ',
+                        text: xhr.responseJSON?.message || 'เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์'
+                    });
+                },
+                complete: function() {
+                    select.prop('disabled', false);
+                }
+            });
         });
 
         // Git Pull Process
