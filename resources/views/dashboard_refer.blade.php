@@ -125,7 +125,7 @@
   @endphp
 
   @include('layouts.partials.dashboard_zones')
-  <div class="zone zone-now">
+  <div class="zone zone-now zone-round">
     <div class="zone-head d-flex flex-wrap justify-content-between align-items-center gap-2">
       <h5 class="fw-bold mb-0"><i class="fa-solid fa-signal me-2"></i>สถานการณ์วันนี้</h5>
     </div>
@@ -268,6 +268,36 @@
       </div>
     </form>
 
+  @php
+    $cmpNames = [];
+    foreach ($hospitalData as $code => $d) {
+      $cmpNames[$code] = preg_replace('/^(โรงพยาบาลสมเด็จพระยุพราช|โรงพยาบาล)/u', 'รพ.', $d['hospname']);
+    }
+    $cmpSeries = collect($hospitalData)->map(fn($d) => $d['refer'])->all();
+    $cmpTitle = 'เทียบการส่งต่อ Refer ราย รพ. ปีงบประมาณ ' . ($budget_year_select->firstWhere('LEAVE_YEAR_ID', $budget_year)->LEAVE_YEAR_NAME ?? $budget_year);
+    $cmpColumns = [];
+    foreach ([
+      ['Refer Out', 'referout', 'text-primary'], ['Refer In', 'referin', 'text-success'],
+    ] as [$grp, $k, $cls]) {
+      foreach ([['OPD ในจังหวัด', "visit_{$k}_inprov"], ['OPD ต่างจังหวัด', "visit_{$k}_outprov"], ['IPD ในจังหวัด', "visit_{$k}_inprov_ipd"], ['IPD ต่างจังหวัด', "visit_{$k}_outprov_ipd"]] as [$label, $key]) {
+        $cmpColumns[$key] = ['label' => $label, 'group' => $grp];
+      }
+    }
+    $cmpColumns['visit_referback_inprov'] = ['label' => 'ในจังหวัด', 'group' => 'Refer Back'];
+    $cmpColumns['visit_referback_outprov'] = ['label' => 'ต่างจังหวัด', 'group' => 'Refer Back'];
+    $cmpRows = [];
+    foreach ($cmpSeries as $code => $records) {
+      foreach (array_keys($cmpColumns) as $key) {
+        $cmpRows[$code][$key] = collect($records)->sum($key);
+      }
+    }
+    $cmpId = 'referCompare';
+    $cmpNote = '';
+    $cmpBtnText = '<i class="fa-solid fa-file-excel me-1"></i> Excel';
+    $cmpBtnClass = 'btn btn-sm btn-success rounded-pill px-3 shadow-sm';
+  @endphp
+  @include('layouts.partials.hospital_compare')
+
   <!-- ข้อมูลบริการรายโรงพยาบาล -->
   <section id="hospital" class="pb-4">
     <div class="container-fluid">
@@ -300,9 +330,6 @@
               <h6 class="fw-bold mb-0 text-dark"><i class="fa-solid fa-truck-arrow-right text-primary me-2"></i>[{{ $hospcode }}] ข้อมูลการส่งต่อ Refer {{ $data['hospname'] }} ปีงบประมาณ {{$budget_year}}</h6>
               <div class="d-flex align-items-center gap-2">
                 <span class="text-secondary small">Update {{ $data['update_at'] ?? '-' }}</span>
-                <button class="btn btn-sm btn-success rounded-pill px-3 shadow-sm" id="btn-{{ $hospcode }}-refer">
-                  <i class="fa-solid fa-file-excel me-1"></i> ส่งออก Excel
-                </button>
               </div>
             </div>
 
@@ -349,6 +376,11 @@
             </div>
 
             <!-- Table -->
+            <div class="d-flex justify-content-end mb-2">
+              <button class="btn btn-sm btn-success rounded-pill px-3 shadow-sm" id="btn-{{ $hospcode }}-refer">
+                <i class="fa-solid fa-file-excel me-1"></i> Excel
+              </button>
+            </div>
             <div class="table-responsive">
               <table id="table{{ $hospcode }}_refer" class="table custom-table my-3" width="100%">
                 <thead>

@@ -196,7 +196,7 @@
   <div class="tab-pane show active" id="pane-service" role="tabpanel" aria-labelledby="tab-service">
 
   @include('layouts.partials.dashboard_zones')
-  <div class="zone zone-now">
+  <div class="zone zone-now zone-round">
     <div class="zone-head d-flex flex-wrap justify-content-between align-items-center gap-2">
       <h5 class="fw-bold mb-0"><i class="fa-solid fa-signal me-2"></i>สถานการณ์วันนี้</h5>
       <span class="small fw-semibold">
@@ -471,9 +471,6 @@
               <h6 class="fw-bold mb-0 text-dark"><i class="fa-solid fa-chart-column text-primary me-2"></i>[{{ $hospcode }}] ข้อมูลบริการผู้ป่วยนอก OPD {{ $data['hospname'] }} ปีงบประมาณ {{$budget_year}}</h6>
               <div class="d-flex align-items-center gap-2">
                 <span class="text-secondary small">Update {{ $data['update_at'] ?? '-' }}</span>
-                <button class="btn btn-sm btn-success rounded-pill px-3 shadow-sm" id="btn-{{ $hospcode }}-opd">
-                  <i class="fa-solid fa-file-excel me-1"></i> ส่งออก Excel
-                </button>
               </div>
             </div>
 
@@ -520,6 +517,11 @@
             </div>
 
             <!-- Table -->
+            <div class="d-flex justify-content-end mb-2">
+              <button class="btn btn-sm btn-success rounded-pill px-3 shadow-sm" id="btn-{{ $hospcode }}-opd">
+                <i class="fa-solid fa-file-excel me-1"></i> Excel
+              </button>
+            </div>
             <div class="table-responsive">
               <table id="table{{ $hospcode }}_opd" class="table custom-table my-3" width="100%">
                 <thead>
