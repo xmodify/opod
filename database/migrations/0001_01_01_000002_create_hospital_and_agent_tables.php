@@ -33,8 +33,10 @@ return new class extends Migration
             $table->integer('bed_qty')->nullable()->default(0);
             $table->integer('bed_use')->nullable()->default(0);
             $table->integer('bed_report')->nullable();
-            $table->timestamp('updated_at')->nullable()->useCurrent();
+            $table->string('hosxp_version', 10)->nullable();
+            $table->timestamp('updated_at')->nullable()->useCurrent()->useCurrentOnUpdate();
             $table->primary(['hospcode']);
+            $table->unique(['hospcode'], 'hospcode');
         });
 
         Schema::create('agent_schedules', function (Blueprint $table) {

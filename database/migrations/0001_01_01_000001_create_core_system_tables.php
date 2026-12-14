@@ -93,10 +93,20 @@ return new class extends Migration
             $table->primary(['LEAVE_YEAR_ID']);
         });
 
+        if (!Schema::hasTable('holiday')) {
+            Schema::create('holiday', function (Blueprint $table) {
+                $table->date('holiday_date')->primary();
+                $table->string('name');
+                $table->string('source', 20)->default('manual');
+                $table->timestamps();
+            });
+        }
+
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('holiday');
         Schema::dropIfExists('budget_year');
         Schema::dropIfExists('main_setting');
         Schema::dropIfExists('personal_access_tokens');

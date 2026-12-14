@@ -612,6 +612,56 @@
       $('button[data-bs-toggle="pill"]').on('shown.bs.tab', function () {
         window.dispatchEvent(new Event('resize'));
       });
+
+      // ส่งออก Excel (.xlsx) สำหรับตารางใน Modal Refer วันนี้ (รองรับ rowspan/colspan)
+      $('.refer-modal-excel').on('click', function () {
+        const tbl = document.getElementById(this.dataset.table);
+        if (!tbl || typeof JSZip === 'undefined') return;
+        const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const colName = n => { let s = ''; for (let i = n + 1; i > 0; ) { const r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; };
+        const grid = [], merges = [];
+        let rowIdx = 0;
+        tbl.querySelectorAll('tr').forEach(tr => {
+          if (!grid[rowIdx]) grid[rowIdx] = [];
+          let colIdx = 0;
+          tr.querySelectorAll('th,td').forEach(cell => {
+            while (grid[rowIdx][colIdx] !== undefined) colIdx++;
+            const rs = cell.rowSpan || 1, cs = cell.colSpan || 1;
+            const text = cell.innerText.replace(/\s+/g, ' ').trim();
+            for (let r = 0; r < rs; r++) {
+              if (!grid[rowIdx + r]) grid[rowIdx + r] = [];
+              for (let c = 0; c < cs; c++) grid[rowIdx + r][colIdx + c] = (r === 0 && c === 0) ? text : '';
+            }
+            if (rs > 1 || cs > 1) merges.push(`${colName(colIdx)}${rowIdx + 1}:${colName(colIdx + cs - 1)}${rowIdx + rs}`);
+            colIdx += cs;
+          });
+          rowIdx++;
+        });
+        const xmlDecl = '<' + '?xml version="1.0" encoding="UTF-8" standalone="yes"?' + '>';
+        const sheetRows = grid.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => {
+          const ref = colName(ci) + (ri + 1);
+          const clean = String(v ?? '').replace(/,/g, '');
+          if (ri > 1 && clean !== '' && /^-?\d+(\.\d+)?$/.test(clean) && !(ci === 0 && clean.length === 5)) {
+            return `<c r="${ref}"><v>${clean}</v></c>`;
+          }
+          return `<c r="${ref}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`;
+        }).join('')}</row>`).join('');
+        const mergeXml = merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '';
+        const zip = new JSZip();
+        zip.file('[Content_Types].xml', xmlDecl + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+        zip.folder('_rels').file('.rels', xmlDecl + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+        const xl = zip.folder('xl');
+        xl.file('workbook.xml', xmlDecl + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Refer" sheetId="1" r:id="rId1"/></sheets></workbook>');
+        xl.folder('_rels').file('workbook.xml.rels', xmlDecl + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>');
+        xl.folder('worksheets').file('sheet1.xml', xmlDecl + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData>${mergeXml}</worksheet>`);
+        zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }).then(blob => {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = (this.dataset.title || 'refer') + '.xlsx';
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        });
+      });
     });
   </script>
 @endpush

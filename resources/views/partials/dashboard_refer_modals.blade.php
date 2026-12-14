@@ -11,7 +11,11 @@
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body py-3">
-        <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0" style="background-color: #ffffff; border-radius: 0.75rem;">
+        <div class="d-flex justify-content-end mb-2">
+          <button type="button" class="btn btn-success btn-sm rounded-pill px-3 refer-modal-excel" data-table="tableModalReferOut" data-title="Refer_Out_วันนี้"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+        </div>
+        <div class="table-responsive">
+        <table id="tableModalReferOut" class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0" style="background-color: #ffffff; border-radius: 0.75rem;">
           <thead style="background-color:#ffebee;">
             <tr class="text-center text-danger fw-semibold">
               <th rowspan="2" class="align-middle">รหัส</th>
@@ -51,6 +55,7 @@
             </tr>
           </tbody>
         </table>
+        </div>
       </div>
       <div class="modal-footer" style="background-color:#eef4fb;">
         <button type="button" class="btn btn-secondary rounded-pill px-4 shadow-sm" data-bs-dismiss="modal">ปิด</button>
@@ -70,7 +75,11 @@
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body py-3">
-        <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0" style="background-color: #ffffff; border-radius: 0.75rem;">
+        <div class="d-flex justify-content-end mb-2">
+          <button type="button" class="btn btn-success btn-sm rounded-pill px-3 refer-modal-excel" data-table="tableModalReferIn" data-title="Refer_In_วันนี้"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+        </div>
+        <div class="table-responsive">
+        <table id="tableModalReferIn" class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0" style="background-color: #ffffff; border-radius: 0.75rem;">
           <thead style="background-color:#e3f2fd;">
             <tr class="text-center text-primary fw-semibold">
               <th rowspan="2" class="align-middle">รหัส</th>
@@ -110,6 +119,7 @@
             </tr>
           </tbody>
         </table>
+        </div>
       </div>
       <div class="modal-footer" style="background-color:#eef4fb;">
         <button type="button" class="btn btn-secondary rounded-pill px-4 shadow-sm" data-bs-dismiss="modal">ปิด</button>
@@ -129,7 +139,11 @@
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body py-3">
-        <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0" style="background-color: #ffffff; border-radius: 0.75rem;">
+        <div class="d-flex justify-content-end mb-2">
+          <button type="button" class="btn btn-success btn-sm rounded-pill px-3 refer-modal-excel" data-table="tableModalReferBack" data-title="Refer_Back_วันนี้"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+        </div>
+        <div class="table-responsive">
+        <table id="tableModalReferBack" class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0" style="background-color: #ffffff; border-radius: 0.75rem;">
           <thead style="background-color:#e8f5e9;">
             <tr class="text-center text-success fw-semibold">
               <th class="align-middle">รหัส</th>
@@ -159,6 +173,7 @@
             </tr>
           </tbody>
         </table>
+        </div>
       </div>
       <div class="modal-footer" style="background-color:#eef4fb;">
         <button type="button" class="btn btn-secondary rounded-pill px-4 shadow-sm" data-bs-dismiss="modal">ปิด</button>

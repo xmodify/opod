@@ -25,6 +25,7 @@ class LoginController extends Controller
         $user = \App\Models\User::where('email', $credentials['email'])->first();
         if ($user) {
             $authenticated = false;
+            $needsRehashUpgrade = false;
             try {
                 if (\Illuminate\Support\Facades\Hash::check($credentials['password'], $user->password)) {
                     $authenticated = true;
@@ -34,18 +35,28 @@ class LoginController extends Controller
             }
 
             // Fallback for legacy passwords (MD5, SHA1, or plain text)
-            if (!$authenticated) {
-                if (md5($credentials['password']) === $user->password ||
-                    sha1($credentials['password']) === $user->password ||
-                    $credentials['password'] === $user->password) {
+            if (!$authenticated && is_string($user->password) && $user->password !== '') {
+                if (hash_equals($user->password, md5($credentials['password'])) ||
+                    hash_equals($user->password, sha1($credentials['password'])) ||
+                    hash_equals($user->password, $credentials['password'])) {
                     $authenticated = true;
-                    // Auto-upgrade to Bcrypt
-                    $user->password = \Illuminate\Support\Facades\Hash::make($credentials['password']);
-                    $user->save();
+                    $needsRehashUpgrade = true;
                 }
             }
 
             if ($authenticated) {
+                if (!$user->isActive()) {
+                    return back()->withErrors([
+                        'email' => 'บัญชีผู้ใช้นี้ถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบ',
+                    ])->onlyInput('email');
+                }
+
+                if ($needsRehashUpgrade) {
+                    // Auto-upgrade to Bcrypt
+                    $user->password = \Illuminate\Support\Facades\Hash::make($credentials['password']);
+                    $user->save();
+                }
+
                 Auth::guard('web')->login($user);
                 $request->session()->regenerate();
 

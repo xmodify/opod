@@ -5,10 +5,13 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Migration Group: Core Hospital Services Ingest Tables (OPD, IPD, Refer, Operation, Bed)
+ * Migration Group: Core Hospital Services Ingest Tables (OPD, IPD, Refer, Operation, Bed, Waiting Time)
  */
 return new class extends Migration
 {
+    private const OPD_WAITING_STEPS = ['register', 'wait_screen', 'screen', 'wait_doctor', 'doctor', 'rx', 'lab', 'xray', 'total'];
+    private const ER_WAITING_STEPS = ['register', 'triage', 'wait_doctor', 'doctor', 'stay'];
+
     public function up(): void
     {
         Schema::create('opd', function (Blueprint $table) {
@@ -136,10 +139,105 @@ return new class extends Migration
             $table->primary(['hospcode', 'bed_code']);
         });
 
+        Schema::create('opd_waiting_time', function (Blueprint $table) {
+            $table->string('hospcode', 10);
+            $table->date('vstdate');
+            $table->string('dept_type', 3);
+            $table->unsignedInteger('visit_total')->default(0);
+            foreach (self::OPD_WAITING_STEPS as $step) {
+                $table->decimal("{$step}_sum", 14, 2)->default(0);
+                $table->unsignedInteger("{$step}_cnt")->default(0);
+            }
+            $table->unsignedInteger('total_over2h')->nullable();
+            $table->timestamps();
+            $table->primary(['hospcode', 'vstdate', 'dept_type']);
+            $table->index('vstdate');
+        });
+
+        Schema::create('opd_waiting_hour', function (Blueprint $table) {
+            $table->string('hospcode', 10);
+            $table->date('vstdate');
+            $table->unsignedTinyInteger('visit_hour');
+            $table->string('dept_type', 3);
+            $table->unsignedInteger('visit_total')->default(0);
+            foreach (self::OPD_WAITING_STEPS as $step) {
+                $table->decimal("{$step}_sum", 14, 2)->default(0);
+                $table->unsignedInteger("{$step}_cnt")->default(0);
+            }
+            $table->unsignedInteger('total_over2h')->nullable();
+            $table->timestamps();
+            $table->primary(['hospcode', 'vstdate', 'visit_hour', 'dept_type']);
+            $table->index('vstdate');
+        });
+
+        Schema::create('opd_waiting_dep', function (Blueprint $table) {
+            $table->string('hospcode', 10);
+            $table->date('vstdate');
+            $table->string('depcode', 20);
+            $table->unsignedInteger('visit_total')->default(0);
+            foreach (self::OPD_WAITING_STEPS as $step) {
+                $table->decimal("{$step}_sum", 14, 2)->default(0);
+                $table->unsignedInteger("{$step}_cnt")->default(0);
+            }
+            $table->unsignedInteger('total_over2h')->nullable();
+            $table->timestamps();
+            $table->primary(['hospcode', 'vstdate', 'depcode']);
+            $table->index('vstdate');
+        });
+
+        Schema::create('opd_waiting_dep_hour', function (Blueprint $table) {
+            $table->string('hospcode', 10);
+            $table->date('vstdate');
+            $table->unsignedTinyInteger('visit_hour');
+            $table->string('depcode', 20);
+            $table->unsignedInteger('visit_total')->default(0);
+            foreach (self::OPD_WAITING_STEPS as $step) {
+                $table->decimal("{$step}_sum", 14, 2)->default(0);
+                $table->unsignedInteger("{$step}_cnt")->default(0);
+            }
+            $table->unsignedInteger('total_over2h')->nullable();
+            $table->timestamps();
+            $table->primary(['hospcode', 'vstdate', 'visit_hour', 'depcode']);
+            $table->index('vstdate');
+        });
+
+        Schema::create('er_waiting_time', function (Blueprint $table) {
+            $table->string('hospcode', 10);
+            $table->date('vstdate');
+            $table->unsignedTinyInteger('er_level');
+            $table->unsignedInteger('visit_total')->default(0);
+            foreach (self::ER_WAITING_STEPS as $step) {
+                $table->decimal("{$step}_sum", 14, 2)->default(0);
+                $table->unsignedInteger("{$step}_cnt")->default(0);
+            }
+            $table->decimal('stay_max', 14, 2)->default(0);
+            $table->unsignedInteger('triage_ok_cnt')->nullable();
+            $table->unsignedInteger('doctor_ok_cnt')->nullable();
+            $table->unsignedInteger('stay_ok_cnt')->nullable();
+            $table->unsignedInteger('p203_cnt')->nullable();
+            $table->unsignedInteger('p20_ok_cnt')->nullable();
+            $table->unsignedInteger('p70_ok_cnt')->nullable();
+            $table->unsignedInteger('p30_ok_cnt')->nullable();
+            $table->unsignedInteger('p120_ok_cnt')->nullable();
+            $table->unsignedInteger('p70_cnt')->nullable();
+            $table->unsignedInteger('p30_cnt')->nullable();
+            $table->decimal('p20_sum', 14, 2)->nullable();
+            $table->decimal('p70_sum', 14, 2)->nullable();
+            $table->decimal('p30_sum', 14, 2)->nullable();
+            $table->timestamps();
+            $table->primary(['hospcode', 'vstdate', 'er_level']);
+            $table->index('vstdate');
+        });
+
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('er_waiting_time');
+        Schema::dropIfExists('opd_waiting_dep_hour');
+        Schema::dropIfExists('opd_waiting_dep');
+        Schema::dropIfExists('opd_waiting_hour');
+        Schema::dropIfExists('opd_waiting_time');
         Schema::dropIfExists('ipd_bed_dep');
         Schema::dropIfExists('operation');
         Schema::dropIfExists('refer');
