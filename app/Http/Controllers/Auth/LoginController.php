@@ -22,55 +22,43 @@ class LoginController extends Controller
             'password' => ['required'],
         ]);
 
-        $user = \App\Models\User::where('email', $credentials['email'])->first();
-        if ($user) {
-            $authenticated = false;
-            $needsRehashUpgrade = false;
-            try {
-                if (\Illuminate\Support\Facades\Hash::check($credentials['password'], $user->password)) {
-                    $authenticated = true;
-                }
-            } catch (\Throwable $e) {
-                // Legacy password format or non-bcrypt hash
-            }
-
-            // Fallback for legacy passwords (MD5, SHA1, or plain text)
-            if (!$authenticated && is_string($user->password) && $user->password !== '') {
-                if (hash_equals($user->password, md5($credentials['password'])) ||
-                    hash_equals($user->password, sha1($credentials['password'])) ||
-                    hash_equals($user->password, $credentials['password'])) {
-                    $authenticated = true;
-                    $needsRehashUpgrade = true;
-                }
-            }
-
-            if ($authenticated) {
-                if (!$user->isActive()) {
-                    return back()->withErrors([
-                        'email' => 'บัญชีผู้ใช้นี้ถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบ',
-                    ])->onlyInput('email');
-                }
-
-                if ($needsRehashUpgrade) {
-                    // Auto-upgrade to Bcrypt
-                    $user->password = \Illuminate\Support\Facades\Hash::make($credentials['password']);
-                    $user->save();
-                }
-
-                Auth::guard('web')->login($user);
-                $request->session()->regenerate();
-
-                $mophAlertActive = \App\Models\MainSetting::get('moph_alert_active', config('moph.alert.active', 'N'));
-
-                if ($mophAlertActive === 'Y' && !empty($user->cid)) {
-                    session(['moph_alert_2fa_verified' => false]);
-                    return redirect()->route('auth.2fa.index');
-                }
-
-                session(['moph_alert_2fa_verified' => true]);
-                return redirect()->intended(route('manage.index'));
-            }
+        // Per-email + IP rate limiting to mitigate distributed brute-force attempts
+        $throttleKey = 'login:' . mb_strtolower(trim($credentials['email'])) . '|' . $request->ip();
+        if (\Illuminate\Support\Facades\RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = \Illuminate\Support\Facades\RateLimiter::availableIn($throttleKey);
+            return back()->withErrors([
+                'email' => "พยายามเข้าสู่ระบบผิดพลาดหลายครั้ง กรุณารออีก {$seconds} วินาที",
+            ])->onlyInput('email');
         }
+
+        if (Auth::guard('web')->attempt($credentials)) {
+            \Illuminate\Support\Facades\RateLimiter::clear($throttleKey);
+            $user = Auth::guard('web')->user();
+
+            if (!$user || !$user->isActive()) {
+                Auth::guard('web')->logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return back()->withErrors([
+                    'email' => 'บัญชีผู้ใช้นี้ถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบ',
+                ])->onlyInput('email');
+            }
+
+            $request->session()->regenerate();
+
+            $mophAlertActive = \App\Models\MainSetting::get('moph_alert_active', config('moph.alert.active', 'N'));
+
+            if ($mophAlertActive === 'Y') {
+                session(['moph_alert_2fa_verified' => false]);
+                return redirect()->route('auth.2fa.index');
+            }
+
+            session(['moph_alert_2fa_verified' => true]);
+            return redirect()->intended(route('manage.index'));
+        }
+
+        \Illuminate\Support\Facades\RateLimiter::hit($throttleKey, 60);
 
         return back()->withErrors([
             'email' => 'อีเมลหรือรหัสผ่านไม่ถูกต้อง',
@@ -101,9 +89,23 @@ class LoginController extends Controller
 
         $user = Auth::guard('web')->user();
         if ($user) {
-            $user->password = \Illuminate\Support\Facades\Hash::make($request->new_password);
-            // Save user
-            \App\Models\User::where('id', $user->getAuthIdentifier())->update(['password' => $user->password]);
+            $newHash = \Illuminate\Support\Facades\Hash::make($request->new_password);
+            \App\Models\User::where('id', $user->getAuthIdentifier())->update(['password' => $newHash]);
+
+            $currentSessionId = $request->session()->getId();
+            $request->session()->regenerate();
+
+            if (config('session.driver') === 'database') {
+                try {
+                    \Illuminate\Support\Facades\DB::table(config('session.table', 'sessions'))
+                        ->where('user_id', $user->getAuthIdentifier())
+                        ->where('id', '!=', $currentSessionId)
+                        ->delete();
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Failed to revoke other sessions on password change.');
+                }
+            }
+
             return back()->with('success', 'เปลี่ยนรหัสผ่านสำเร็จแล้ว');
         }
 

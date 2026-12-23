@@ -8,7 +8,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const AppVersion = "1.0.14"
+const AppVersion = "1.0.15"
 
 type Config struct {
 	Hospital HospitalConfig `yaml:"hospital" json:"hospital"`

@@ -237,13 +237,13 @@ class OpdController extends Controller
                 DB::commit();
             } catch (\Throwable $e) {
                 DB::rollBack();
-                // หากล้มเหลวทั้งก้อน ให้ส่งรายละเอียด error กลับ
+                \Illuminate\Support\Facades\Log::error('OPD ingest error: ' . $e->getMessage());
                 return response()->json([
                     'hospcode' => $hospcode,
                     'created'  => 0,
                     'updated'  => 0,
                     'errors'   => [
-                        ['message' => $e->getMessage()]
+                        ['message' => 'Failed to save OPD data']
                     ],
                 ], 500);
             }

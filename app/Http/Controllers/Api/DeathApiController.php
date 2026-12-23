@@ -29,20 +29,38 @@ class DeathApiController extends Controller
             ], 401);
         }
 
-        // 1. Validate token directly in hospitals table
-        $hospital = Hospital::where('token_api', $token)->where('is_active', true)->first();
-
-        // 2. Validate via Sanctum PersonalAccessToken
-        if (!$hospital && class_exists(\Laravel\Sanctum\PersonalAccessToken::class)) {
+        // 1. Validate via Sanctum hashed PersonalAccessToken first
+        $hospital = null;
+        if (class_exists(\Laravel\Sanctum\PersonalAccessToken::class)) {
             $accessToken = \Laravel\Sanctum\PersonalAccessToken::findToken($token);
-            if ($accessToken && $accessToken->tokenable && ($accessToken->tokenable->is_active ?? true)) {
+            if ($accessToken
+                && $accessToken->tokenable instanceof Hospital
+                && ($accessToken->tokenable->is_active ?? false)
+                && ($accessToken->can('death:read') || $accessToken->can('ingest'))) {
                 $hospital = $accessToken->tokenable;
+            }
+        }
+
+        // 2. Backward-compatible fallback: compare decrypted token_api in constant time
+        if (!$hospital) {
+            $activeHospitals = Hospital::where('is_active', true)->get();
+            foreach ($activeHospitals as $candidate) {
+                $stored = $candidate->getDecryptedTokenApi();
+                if ($stored !== null && $stored !== '' && hash_equals($stored, $token)) {
+                    $hospital = $candidate;
+                    break;
+                }
             }
         }
 
         // 3. Fallback to Sanctum auth if needed
         if (!$hospital && auth('sanctum')->check()) {
-            $hospital = auth('sanctum')->user();
+            $authUser = auth('sanctum')->user();
+            if ($authUser instanceof Hospital
+                && ($authUser->is_active ?? false)
+                && ($authUser->tokenCan('death:read') || $authUser->tokenCan('ingest'))) {
+                $hospital = $authUser;
+            }
         }
 
         if (!$hospital) {

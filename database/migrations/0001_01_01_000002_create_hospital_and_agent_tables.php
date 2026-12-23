@@ -15,7 +15,7 @@ return new class extends Migration
             $table->id();
             $table->string('hospcode', 10);
             $table->string('name', 255)->nullable();
-            $table->string('token_api', 255)->nullable();
+            $table->text('token_api')->nullable();
             $table->string('agent_url', 255)->nullable()->default('http://127.0.0.1:8989');
             $table->string('contact', 255)->nullable();
             $table->boolean('is_active')->default(1);
@@ -49,6 +49,9 @@ return new class extends Migration
             $table->integer('opd_days_back')->nullable()->default(5);
             $table->integer('ipd_days_back')->nullable()->default(30);
             $table->integer('bed_interval_mins')->nullable()->default(15);
+            $table->unsignedTinyInteger('master_sync_hour')->default(2);
+            $table->unsignedTinyInteger('master_sync_minute')->default(0);
+            $table->boolean('master_sync_active')->default(true);
             $table->integer('daily_hour')->default(2);
             $table->integer('daily_minute')->default(0);
             $table->integer('sync_days_back')->default(10);
