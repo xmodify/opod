@@ -3,8 +3,8 @@
 -- OPD : นับจากเวลาขึ้นบัตรจริง (vsttime) แยกเวลารอออกจากเวลาให้บริการ
 --       คัดกรองและตรวจใช้เวลาเริ่ม-จบจาก ovst_service_time (OPD-SCREEN, OPD-DOCTOR)
 --       จ่ายยาเสร็จใช้ ovst_service_time (OPD-RX-DISPENSE) ถ้าไม่มีใช้ service_time.service7 แล้วจึง rx_stat.review_finish_datetime
---       ตัดเคสฟอกเลือด (doctor_operation icd9 3995 / 39.95) ออกจาก OPD
--- ER  : คงนิยามเดิม แยก ER จาก er_regist
+--       ตัดผู้ป่วย ER (er_regist) และเคสฟอกเลือด (doctor_operation icd9 3995 / 39.95) ออก
+--       ข้อมูล ER แยกไปใช้ไฟล์ 3.ER แยกตามความรุนแรง.txt (ตาราง er_regist)
 -- ซักประวัติ OPD: ไม่นับรายที่ผล Lab ออกระหว่างที่ยังไม่ปิดซักประวัติ (เวลานั้นคือการรอผล Lab ซึ่งมีคอลัมน์แยกแล้ว)
 --       และ "รอแพทย์ตรวจ" ของรายนั้นนับจากเวลาที่ผล Lab ใบสุดท้ายในช่วงนั้นออก
 -- OPD: แสดงค่าเฉลี่ยจากทุกรายที่คิดเวลาช่วงนั้นได้ ไม่มีเกณฑ์ขั้นต่ำ เหมือนหน้ารายงาน (ดูจำนวนรายที่คอลัมน์ ราย: ...)
@@ -13,7 +13,7 @@
 -- ผลบวกของแต่ละช่วงไม่เท่าเวลารวม เพราะจำนวนรายที่บันทึกเวลาไม่เท่ากัน
 -- เวลารวม OPD = ขึ้นบัตรจนรับยา ถ้าไม่มียานับถึงแพทย์ตรวจ (เวลารอ Lab / X-ray ระหว่างนั้นรวมอยู่ด้วย)
 -- เวลารวมเกิน 2 ชม. (%) = รายที่เวลารวมมากกว่า 120 นาที จากรายที่คิดเวลารวมได้
--- Query 1 = แถวรวม OPD / ER, Query 2 = OPD แยกรายแผนก (ท้ายไฟล์)
+-- Query 1 = แถวรวม OPD, Query 2 = OPD แยกรายแผนก (ท้ายไฟล์)
 
 SET @start_date = '2025-10-01';
 SET @end_date   = '2026-09-30';
@@ -24,7 +24,7 @@ SELECT
   @year_th                 AS 'ปี พ.ศ.',
   st_agg.total_visits      AS 'ผู้ป่วย',
   st_agg.avg_wait_screen AS 'รอซักประวัติ (นาที)',
-  IF(st_agg.hosp_type = 'OPD', st_agg.avg_screen, er_screen.avg_screen) AS 'ซักประวัติ (นาที)',
+  st_agg.avg_screen        AS 'ซักประวัติ (นาที)',
   st_agg.avg_wait_doctor AS 'รอแพทย์ตรวจ (นาที)',
   st_agg.avg_doctor AS 'ตรวจรักษา (นาที)',
   st_agg.avg_rx AS 'รอรับยา (นาที)',
@@ -77,7 +77,7 @@ FROM (
          TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) / 60.0, NULL) AS total
     FROM (
       SELECT
-        CASE WHEN er.vn IS NOT NULL THEN 'ER' ELSE 'OPD' END AS hosp_type,
+        'OPD' AS hosp_type,
         IF(er.vn IS NULL, NULLIF(o.vsttime, '00:00:00'), st.vsttime) AS vt,
         IF(er.vn IS NULL, TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|', 1),'')), st.service1) AS ws_to,
         IF(er.vn IS NULL, TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|', 1),'')), NULL) AS sc_from,
@@ -117,26 +117,17 @@ FROM (
         GROUP BY vn
       ) ost ON ost.vn = o.vn
       WHERE o.vstdate BETWEEN @start_date AND @end_date
-        AND (er.vn IS NOT NULL OR NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = o.vn AND hd.icd9 IN ('3995', '39.95')))
+        AND er.vn IS NULL
+        AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = o.vn AND hd.icd9 IN ('3995', '39.95'))
     ) x
   ) y
   GROUP BY y.hosp_type
 ) st_agg
 
--- ซักประวัติของ ER คงนิยามเดิม (service_time_second)
-LEFT JOIN (
-  SELECT 'ER' AS hosp_type, ROUND(AVG(ost.service_time_second / 60.0), 1) AS avg_screen
-  FROM ovst_service_time ost
-  JOIN er_regist er ON er.vn = ost.vn
-  WHERE ost.service_date BETWEEN @start_date AND @end_date
-    AND ost.service_time_second BETWEEN 1 AND 36000
-    AND ost.ovst_service_time_type_code = 'OPD-SCREEN'
-) er_screen ON er_screen.hosp_type = st_agg.hosp_type
-
--- รอผล Lab : สั่งตรวจ -> รายงานผล (วันเดียวกัน 1-600 นาที) เฉพาะรายที่สั่งตรวจ
+-- รอผล Lab : สั่งตรวจ -> รายงานผล (วันเดียวกัน 1-600 นาที) เฉพาะราย OPD ที่สั่งตรวจ
 LEFT JOIN (
   SELECT
-    CASE WHEN er.vn IS NOT NULL THEN 'ER' ELSE 'OPD' END AS hosp_type,
+    'OPD' AS hosp_type,
     ROUND(AVG(TIME_TO_SEC(TIMEDIFF(lh.report_time, lh.order_time)) / 60.0), 1) AS avg_lab
   FROM lab_head lh
   JOIN ovst o ON o.vn = lh.vn
@@ -146,18 +137,17 @@ LEFT JOIN (
     AND lh.order_time IS NOT NULL AND lh.report_time IS NOT NULL
     AND lh.report_time >= lh.order_time
     AND TIME_TO_SEC(TIMEDIFF(lh.report_time, lh.order_time)) BETWEEN 60 AND 36000
-    AND (er.vn IS NOT NULL OR NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = lh.vn AND hd.icd9 IN ('3995', '39.95')))
-  GROUP BY CASE WHEN er.vn IS NOT NULL THEN 'ER' ELSE 'OPD' END
+    AND er.vn IS NULL
+    AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = lh.vn AND hd.icd9 IN ('3995', '39.95'))
 ) lab_agg ON lab_agg.hosp_type = st_agg.hosp_type
 
--- รอ X-ray : สั่ง -> รายงานผล ถ้าไม่มี (XE4 ส่วนใหญ่ไม่บันทึก report_time) ใช้ accept แล้ว confirm_radiology
+-- รอ X-ray : สั่ง -> รายงานผล ถ้าไม่มี (XE4 ส่วนใหญ่ไม่บันทึก report_time) ใช้ accept แล้ว confirm_radiology (เฉพาะ OPD)
 LEFT JOIN (
   SELECT
-    z.hosp_type,
+    'OPD' AS hosp_type,
     ROUND(AVG(TIME_TO_SEC(TIMEDIFF(z.end_time, z.start_time)) / 60.0), 1) AS avg_xray
   FROM (
     SELECT
-      CASE WHEN er.vn IS NOT NULL THEN 'ER' ELSE 'OPD' END AS hosp_type,
       xr.request_date,
       xr.request_time AS start_time,
       IF(xr.report_time IS NOT NULL, xr.report_date, IF(xr.accept_time IS NOT NULL, xr.accept_date, xr.confirm_radiology_date)) AS end_date,
@@ -166,16 +156,16 @@ LEFT JOIN (
     JOIN ovst o ON o.vn = xr.vn
     LEFT JOIN er_regist er ON er.vn = xr.vn
     WHERE xr.request_date BETWEEN @start_date AND @end_date
-      AND (er.vn IS NOT NULL OR NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = xr.vn AND hd.icd9 IN ('3995', '39.95')))
+      AND er.vn IS NULL
+      AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = xr.vn AND hd.icd9 IN ('3995', '39.95'))
   ) z
   WHERE z.end_date = z.request_date
     AND z.start_time IS NOT NULL AND z.end_time IS NOT NULL
     AND z.end_time >= z.start_time
     AND TIME_TO_SEC(TIMEDIFF(z.end_time, z.start_time)) BETWEEN 60 AND 36000
-  GROUP BY z.hosp_type
 ) xray_agg ON xray_agg.hosp_type = st_agg.hosp_type
 
-ORDER BY FIELD(st_agg.hosp_type, 'OPD', 'ER');
+ORDER BY st_agg.hosp_type;
 
 -- =====================================================================
 -- Query 2 : OPD แยกรายแผนก (ovst.main_dep) ช่วงวันที่เดียวกับ Query 1
