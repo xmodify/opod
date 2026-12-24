@@ -62,8 +62,19 @@ class HospitalTokenAuth
             }
         }
 
-        // 4. Fallback: Check token_api directly in hospitals table
-        $hospital = Hospital::where('token_api', $token)->where('is_active', true)->first();
+        // 4. Fallback: Check decrypted token_api in hospitals table (constant-time comparison)
+        $hospital = null;
+        $activeHospitals = Hospital::where('is_active', true)
+            ->whereNotNull('token_api')
+            ->where('token_api', '!=', '')
+            ->get();
+        foreach ($activeHospitals as $candidate) {
+            $stored = $candidate->getDecryptedTokenApi();
+            if ($stored !== null && $stored !== '' && hash_equals($stored, $token)) {
+                $hospital = $candidate;
+                break;
+            }
+        }
         if ($hospital) {
             $hospital = $hospital->withAccessToken(new \Laravel\Sanctum\TransientToken);
             Auth::setUser($hospital);
